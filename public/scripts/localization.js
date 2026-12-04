@@ -69,7 +69,7 @@ class Localization {
             Localization.$htmlRoot.setAttribute('dir', 'rtl');
         }
         else {
-            Localization.$htmlRoot.removeAttribute('dir');
+            Localization.$htmlRoot.setAttribute('dir', 'ltr');
         }
 
         Localization.$htmlRoot.setAttribute('lang', locale);
