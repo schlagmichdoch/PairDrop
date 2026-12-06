@@ -1020,7 +1020,7 @@ class PeersManager {
         this.peers[peerId].onServerMessage(message);
     }
 
-    _refreshPeer(peerId, roomType, roomId) {
+    _refreshPeer(isCaller, peerId, roomType, roomId) {
         if (!this._peerExists(peerId)) return false;
 
         const peer = this.peers[peerId];
@@ -1036,16 +1036,25 @@ class PeersManager {
             return true;
         }
 
+        // The same peer is announced again in the same room, so one of both devices has (re)joined the room.
+        // The server makes the (re)joining device the caller and the other device the callee.
+        // If this peer never connected and was created with the opposite role, its negotiation is stale
+        // (e.g. this device received an offer after the server had already dropped its websocket, so the answer was never sent).
+        // Keeping it would leave both devices waiting for the other one to call until one of them reloads the page.
+        // -> Discard it so that a new peer with the role assigned by the server is created.
+        if (peer.rtcSupported && peer._isCaller !== isCaller && !peer._isConnected()) {
+            console.log('RTC: discarding stale peer connection with', peerId);
+            this._onPeerDisconnected(peerId);
+            return false;
+        }
+
         peer.refresh();
 
         return true;
     }
 
     _createOrRefreshPeer(isCaller, peerId, roomType, roomId, rtcSupported) {
-        if (this._peerExists(peerId)) {
-            this._refreshPeer(peerId, roomType, roomId);
-            return;
-        }
+        if (this._refreshPeer(isCaller, peerId, roomType, roomId)) return;
 
         if (window.isRtcSupported && rtcSupported) {
             this.peers[peerId] = new RTCPeer(this._server, isCaller, peerId, roomType, roomId, this._wsConfig.rtcConfig);
