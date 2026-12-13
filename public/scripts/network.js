@@ -186,18 +186,8 @@ class ServerConnection {
             case 'public-room-left':
                 Events.fire('public-room-left');
                 break;
-            case 'request':
-            case 'header':
-            case 'partition':
-            case 'partition-received':
-            case 'progress':
-            case 'files-transfer-response':
-            case 'file-transfer-complete':
-            case 'message-transfer-complete':
-            case 'text':
-            case 'display-name-changed':
-            case 'ws-chunk':
-                // ws-fallback
+            case 'ws-e2e':
+                // ws-fallback: only end-to-end encrypted payloads are accepted
                 if (this._wsConfig.wsFallback) {
                     Events.fire('ws-relay', JSON.stringify(msg));
                 }
@@ -944,38 +934,77 @@ class WSPeer extends Peer {
 
         this.rtcSupported = false;
 
+        if (!WsE2E.isSupported()) {
+            // SubtleCrypto is only available in secure contexts (https or localhost)
+            console.error('WS: end-to-end encryption unavailable (needs https). Peer disabled:', peerId);
+            this._e2e = null;
+            return;
+        }
+        this._e2e = new WsE2E();
+
         if (!this._isCaller) return; // we will listen for a caller
         this._sendSignal();
     }
 
-    _send(chunk) {
-        this.sendJSON({
-            type: 'ws-chunk',
-            chunk: arrayBufferToBase64(chunk)
-        });
+    // Every payload relayed by the server is end-to-end encrypted (see ws-e2e.js)
+    _send(payload) {
+        if (!this._e2e) return;
+        this._e2e
+            .encryptAndSend(payload, data => this._sendToServer({type: 'ws-e2e', data: data}))
+            .catch(e => console.error('WS E2E: encryption failed', e));
     }
 
     sendJSON(message) {
+        this._send(JSON.stringify(message));
+    }
+
+    _sendToServer(message) {
         message.to = this._peerId;
         message.roomType = this._getRoomTypes()[0];
         message.roomId = this._roomIds[this._getRoomTypes()[0]];
         this._server.send(message);
     }
 
-    _sendSignal(connected = false) {
-        this.sendJSON({type: 'signal', connected: connected});
+    async _sendSignal(connected = false) {
+        if (!this._e2e) return;
+        const publicKey = await this._e2e.getPublicKey();
+        this._sendToServer({type: 'signal', connected: connected, e2ePublicKey: publicKey});
     }
 
     onServerMessage(message) {
         this._peerId = message.sender.id;
-        Events.fire('peer-connected', {peerId: message.sender.id, connectionHash: this.getConnectionHash()})
-        if (message.connected) return;
-        this._sendSignal(true);
+        if (!this._e2e) return;
+
+        if (!message.e2ePublicKey) {
+            console.error('WS E2E: peer did not send a public key, refusing unencrypted connection:', message.sender.id);
+            return;
+        }
+
+        // Start the key derivation synchronously: encrypted messages arriving
+        // right after this signal wait for it.
+        this._e2e
+            .setPeerPublicKey(message.e2ePublicKey)
+            .then(async _ => {
+                if (!message.connected) await this._sendSignal(true);
+                Events.fire('peer-connected', {peerId: message.sender.id, connectionHash: this.getConnectionHash()});
+            })
+            .catch(e => console.error('WS E2E: key exchange failed', e));
+    }
+
+    _onEncryptedMessage(data) {
+        if (!this._e2e) return;
+        this._e2e
+            .decryptAndReceive(data, payload => this._onMessage(payload))
+            .catch(e => console.error('WS E2E: message rejected (wrong key, tampered, replayed or out of order)', e));
+    }
+
+    refresh() {
+        // Nothing to reopen: the relay connection is the server websocket itself
     }
 
     getConnectionHash() {
-        // Todo: implement SubtleCrypto asymmetric encryption and create connectionHash from public keys
-        return "";
+        // Derived from both ECDH public keys: identical on both devices unless the relay swapped the keys
+        return this._e2e ? this._e2e.connectionHash : "";
     }
 }
 
@@ -1073,8 +1102,14 @@ class PeersManager {
         if (!this._wsConfig.wsFallback) return;
 
         const messageJSON = JSON.parse(message);
-        if (messageJSON.type === 'ws-chunk') message = base64ToArrayBuffer(messageJSON.chunk);
-        this.peers[messageJSON.sender.id]._onMessage(message);
+        const peer = this.peers[messageJSON.sender.id];
+        if (!peer || peer.rtcSupported) return;
+
+        if (messageJSON.type !== 'ws-e2e') {
+            console.warn('WS: unencrypted relayed message dropped:', messageJSON.type);
+            return;
+        }
+        peer._onEncryptedMessage(messageJSON.data);
     }
 
     _onRespondToFileTransferRequest(detail) {

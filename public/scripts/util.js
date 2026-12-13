@@ -40,6 +40,13 @@ if (!navigator.clipboard) {
 // Polyfills
 window.isRtcSupported = !!(window.RTCPeerConnection || window.mozRTCPeerConnection || window.webkitRTCPeerConnection);
 
+// Diagnostics: force the (end-to-end encrypted) websocket fallback in this browser.
+// Enable with localStorage.setItem('pairdrop_force_ws_fallback', 'true') and reload.
+if (localStorage.getItem('pairdrop_force_ws_fallback') === 'true') {
+    console.warn('WebRTC disabled by pairdrop_force_ws_fallback: using the encrypted websocket fallback');
+    window.isRtcSupported = false;
+}
+
 window.hiddenProperty = 'hidden' in document
     ? 'hidden'
     : 'webkitHidden' in document

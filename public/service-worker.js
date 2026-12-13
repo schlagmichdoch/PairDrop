@@ -1,4 +1,4 @@
-const cacheVersion = 'v1.11.3';
+const cacheVersion = 'v1.11.3-e2e.1';
 const cacheTitle = `pairdrop-cache-${cacheVersion}`;
 const relativePathsToCache = [
     './',
@@ -10,6 +10,7 @@ const relativePathsToCache = [
     'scripts/localization.js',
     'scripts/main.js',
     'scripts/network.js',
+    'scripts/ws-e2e.js',
     'scripts/persistent-storage.js',
     'scripts/ui.js',
     'scripts/ui-main.js',

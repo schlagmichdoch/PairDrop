@@ -91,18 +91,9 @@ export default class PairDropWsServer {
             case 'signal':
                 this._signalAndRelay(sender, message);
                 break;
-            case 'request':
-            case 'header':
-            case 'partition':
-            case 'partition-received':
-            case 'progress':
-            case 'files-transfer-response':
-            case 'file-transfer-complete':
-            case 'message-transfer-complete':
-            case 'text':
-            case 'display-name-changed':
-            case 'ws-chunk':
-                // relay ws-fallback
+            case 'ws-e2e':
+                // relay ws-fallback: only end-to-end encrypted payloads (see public/scripts/ws-e2e.js).
+                // The plain-text message types of upstream PairDrop are no longer relayed.
                 if (this._conf.wsFallback) {
                     this._signalAndRelay(sender, message);
                 }
