@@ -1,4 +1,4 @@
-FROM alpine:3.22.8
+FROM alpine:3.25.0
 
 WORKDIR /home/node/app
 
