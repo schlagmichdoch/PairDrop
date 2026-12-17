@@ -72,6 +72,7 @@ class ServerConnection {
     _connect() {
         clearTimeout(this._reconnectTimer);
         if (this._isConnected() || this._isConnecting() || this._isOffline()) return;
+        this._clearNetworkChangeTimer();
         if (this._isReconnect) {
             Events.fire('notify-user', {
                 message: Localization.getTranslation("notifications.connecting"),
@@ -155,6 +156,7 @@ class ServerConnection {
                 break;
             case 'ping':
                 this._lastPingReceived = Date.now();
+                this._clearNetworkChangeTimer();
                 this.send({ type: 'pong' });
                 break;
             case 'display-name':
@@ -269,6 +271,7 @@ class ServerConnection {
     }
 
     _disconnect() {
+        this._clearNetworkChangeTimer();
         this.send({ type: 'disconnect' });
 
         const peerId = sessionStorage.getItem('peer_id');
@@ -318,16 +321,30 @@ class ServerConnection {
     }
 
     _onNetworkChange() {
-        // navigator.connection 'change' also fires when the browser only updates its bandwidth/RTT
-        // estimate, not just on a real network switch. Reconnecting then drops a working signaling
-        // socket - and any running transfer with it. The server sends a ping every second, so only a
-        // socket that stopped receiving pings has to be rebuilt; _connect() is a no-op while the
-        // socket is open or connecting.
-        if (this._isConnected() && Date.now() - this._lastPingReceived > 3000) {
-            this._reconnect();
-        } else {
+        if (!this._isConnected()) {
             this._connect();
+            return;
         }
+
+        // Bandwidth/RTT updates also trigger change. Give this socket time to receive
+        // another ping before reconnecting and dropping the peer connections.
+        if (this._networkChangeTimer !== undefined) return;
+        const socket = this._socket;
+        const remaining = 3000 - (Date.now() - this._lastPingReceived);
+        if (remaining <= 0) {
+            this._reconnect();
+            return;
+        }
+
+        this._networkChangeTimer = setTimeout(() => {
+            this._networkChangeTimer = undefined;
+            if (this._socket === socket && this._isConnected()) this._reconnect();
+        }, remaining);
+    }
+
+    _clearNetworkChangeTimer() {
+        clearTimeout(this._networkChangeTimer);
+        this._networkChangeTimer = undefined;
     }
 
     _reconnect() {
