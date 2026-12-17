@@ -1,11 +1,13 @@
 class ServerConnection {
 
     constructor() {
+        this._lastPingReceived = 0;
+
         Events.on('pagehide', _ => this._disconnect());
         Events.on(window.visibilityChangeEvent, _ => this._onVisibilityChange());
 
         if (navigator.connection) {
-            navigator.connection.addEventListener('change', _ => this._reconnect());
+            navigator.connection.addEventListener('change', _ => this._onNetworkChange());
         }
 
         Events.on('room-secrets', e => this.send({ type: 'room-secrets', roomSecrets: e.detail }));
@@ -70,6 +72,7 @@ class ServerConnection {
     _connect() {
         clearTimeout(this._reconnectTimer);
         if (this._isConnected() || this._isConnecting() || this._isOffline()) return;
+        this._clearNetworkChangeTimer();
         if (this._isReconnect) {
             Events.fire('notify-user', {
                 message: Localization.getTranslation("notifications.connecting"),
@@ -87,6 +90,7 @@ class ServerConnection {
 
     _onOpen() {
         console.log('WS: server connected');
+        this._lastPingReceived = Date.now();
         Events.fire('ws-connected');
         if (this._isReconnect) Events.fire('notify-user', Localization.getTranslation("notifications.connected"));
     }
@@ -151,6 +155,8 @@ class ServerConnection {
                 Events.fire('signal', msg);
                 break;
             case 'ping':
+                this._lastPingReceived = Date.now();
+                this._clearNetworkChangeTimer();
                 this.send({ type: 'pong' });
                 break;
             case 'display-name':
@@ -265,6 +271,7 @@ class ServerConnection {
     }
 
     _disconnect() {
+        this._clearNetworkChangeTimer();
         this.send({ type: 'disconnect' });
 
         const peerId = sessionStorage.getItem('peer_id');
@@ -311,6 +318,33 @@ class ServerConnection {
 
     _onError(e) {
         console.error(e);
+    }
+
+    _onNetworkChange() {
+        if (!this._isConnected()) {
+            this._connect();
+            return;
+        }
+
+        // Bandwidth/RTT updates also trigger change. Give this socket time to receive
+        // another ping before reconnecting and dropping the peer connections.
+        if (this._networkChangeTimer !== undefined) return;
+        const socket = this._socket;
+        const remaining = 3000 - (Date.now() - this._lastPingReceived);
+        if (remaining <= 0) {
+            this._reconnect();
+            return;
+        }
+
+        this._networkChangeTimer = setTimeout(() => {
+            this._networkChangeTimer = undefined;
+            if (this._socket === socket && this._isConnected()) this._reconnect();
+        }, remaining);
+    }
+
+    _clearNetworkChangeTimer() {
+        clearTimeout(this._networkChangeTimer);
+        this._networkChangeTimer = undefined;
     }
 
     _reconnect() {
