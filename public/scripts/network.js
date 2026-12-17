@@ -1,11 +1,13 @@
 class ServerConnection {
 
     constructor() {
+        this._lastPingReceived = 0;
+
         Events.on('pagehide', _ => this._disconnect());
         Events.on(window.visibilityChangeEvent, _ => this._onVisibilityChange());
 
         if (navigator.connection) {
-            navigator.connection.addEventListener('change', _ => this._reconnect());
+            navigator.connection.addEventListener('change', _ => this._onNetworkChange());
         }
 
         Events.on('room-secrets', e => this.send({ type: 'room-secrets', roomSecrets: e.detail }));
@@ -87,6 +89,7 @@ class ServerConnection {
 
     _onOpen() {
         console.log('WS: server connected');
+        this._lastPingReceived = Date.now();
         Events.fire('ws-connected');
         if (this._isReconnect) Events.fire('notify-user', Localization.getTranslation("notifications.connected"));
     }
@@ -151,6 +154,7 @@ class ServerConnection {
                 Events.fire('signal', msg);
                 break;
             case 'ping':
+                this._lastPingReceived = Date.now();
                 this.send({ type: 'pong' });
                 break;
             case 'display-name':
@@ -311,6 +315,19 @@ class ServerConnection {
 
     _onError(e) {
         console.error(e);
+    }
+
+    _onNetworkChange() {
+        // navigator.connection 'change' also fires when the browser only updates its bandwidth/RTT
+        // estimate, not just on a real network switch. Reconnecting then drops a working signaling
+        // socket - and any running transfer with it. The server sends a ping every second, so only a
+        // socket that stopped receiving pings has to be rebuilt; _connect() is a no-op while the
+        // socket is open or connecting.
+        if (this._isConnected() && Date.now() - this._lastPingReceived > 3000) {
+            this._reconnect();
+        } else {
+            this._connect();
+        }
     }
 
     _reconnect() {
