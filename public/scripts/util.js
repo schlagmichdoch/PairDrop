@@ -65,12 +65,29 @@ window.isMobile = window.iOS || window.android;
 const zipper = (() => {
 
     let zipWriter;
+    let entryNames;
+
+    // zip.js rejects a second entry with the same name, but received files may share a name.
+    // Rename later ones like browsers do for downloads: "image.jpg" -> "image (1).jpg"
+    function getUniqueEntryName(fileName) {
+        const extensionStart = fileName.lastIndexOf('.');
+        const stem = extensionStart > 0 ? fileName.substring(0, extensionStart) : fileName;
+        const extension = extensionStart > 0 ? fileName.substring(extensionStart) : '';
+        let entryName = fileName;
+        for (let i = 1; entryNames.has(entryName); i++) {
+            entryName = `${stem} (${i})${extension}`;
+        }
+        entryNames.add(entryName);
+        return entryName;
+    }
+
     return {
         createNewZipWriter() {
             zipWriter = new zip.ZipWriter(new zip.BlobWriter("application/zip"), { bufferedWrite: true, level: 0 });
+            entryNames = new Set();
         },
         addFile(file, options) {
-            return zipWriter.add(file.name, new zip.BlobReader(file), options);
+            return zipWriter.add(getUniqueEntryName(file.name), new zip.BlobReader(file), options);
         },
         async getBlobURL() {
             if (zipWriter) {
