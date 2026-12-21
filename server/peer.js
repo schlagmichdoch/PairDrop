@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import parser from "ua-parser-js";
+import {UAParser} from "ua-parser-js";
 import {animals, colors, uniqueNamesGenerator} from "unique-names-generator";
 import {cyrb53, hasher} from "./helper.js";
 
@@ -142,7 +142,7 @@ export default class Peer {
     }
 
     _setName(req) {
-        let ua = parser(req.headers['user-agent']);
+        let ua = UAParser(req.headers['user-agent']);
 
         let deviceName = '';
 
