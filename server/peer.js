@@ -195,14 +195,13 @@ export default class Peer {
     }
 
     addRoomSecret(roomSecret) {
-        if (!(roomSecret in this.roomSecrets)) {
+        if (!this.roomSecrets.includes(roomSecret)) {
             this.roomSecrets.push(roomSecret);
         }
     }
 
     removeRoomSecret(roomSecret) {
-        if (roomSecret in this.roomSecrets) {
-            delete this.roomSecrets[roomSecret];
-        }
+        const index = this.roomSecrets.indexOf(roomSecret);
+        if (index !== -1) this.roomSecrets.splice(index, 1);
     }
 }
