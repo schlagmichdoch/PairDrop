@@ -27,3 +27,16 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Build the Docker image
       run: docker build --pull . -f Dockerfile -t pairdrop
+    - name: Check that the server starts
+      run: |
+        docker run -d --name pairdrop -p 3000:3000 pairdrop
+        curl -fs -o /dev/null --retry 15 --retry-delay 1 --retry-all-errors http://localhost:3000/ \
+          || { docker logs pairdrop; exit 1; }
+    - name: Check that a client can connect
+      run: |
+        docker exec -i pairdrop node - <<'EOF' || { docker logs pairdrop; exit 1; }
+        const ws = new WebSocket("ws://localhost:3000/server?webrtc_supported=true");
+        ws.onmessage = e => JSON.parse(e.data).type === "display-name" && process.exit(0);
+        ws.onclose = () => process.exit(1);
+        setTimeout(() => process.exit(1), 5000);
+        EOF
