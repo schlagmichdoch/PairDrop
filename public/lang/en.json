@@ -156,6 +156,8 @@
         "online-requirement-pairing": "You need to be online to pair devices",
         "online-requirement-public-room": "You need to be online to create a public room",
         "connecting": "Connecting…",
+        "files-waiting-for-reconnect": "Reconnecting. Your files will be sent in a moment.",
+        "files-reconnect-failed": "Could not reconnect. Please select the files again.",
         "files-incorrect": "Files are incorrect",
         "file-transfer-completed": "File transfer completed",
         "ios-memory-limit": "Sending files to iOS is only possible up to 200 MB at once",
