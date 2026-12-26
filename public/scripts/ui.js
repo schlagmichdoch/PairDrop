@@ -404,6 +404,35 @@ class PeersUI {
     }
 }
 
+// One file input for all peers. It stays in the page when a peer's tile is removed while the picker is open.
+class FilePicker {
+
+    static open(peerId) {
+        if (!FilePicker.$input) {
+            FilePicker.$input = document.createElement('input');
+            FilePicker.$input.type = 'file';
+            FilePicker.$input.multiple = true;
+            FilePicker.$input.style.display = 'none';
+            FilePicker.$input.addEventListener('change', _ => FilePicker._onChange());
+            document.body.appendChild(FilePicker.$input);
+        }
+        FilePicker.$input.value = '';
+        FilePicker._peerId = peerId;
+        FilePicker._openedAt = Date.now();
+        FilePicker.$input.click();
+    }
+
+    static _onChange() {
+        const files = [...FilePicker.$input.files];
+        if (!files.length) return;
+        Events.fire('files-selected', {
+            files: files,
+            to: FilePicker._peerId,
+            pickerOpenFor: Date.now() - FilePicker._openedAt
+        });
+    }
+}
+
 class PeerUI {
 
     constructor(peer, connectionHash, shareMode) {
@@ -464,6 +493,10 @@ class PeerUI {
 
         this.$label = this.$el.querySelector('label');
         this.$input = this.$el.querySelector('input');
+        this.$input.addEventListener('click', e => {
+            e.preventDefault();
+            FilePicker.open(this._peer.id);
+        });
     }
 
     addTypesToClassList() {

@@ -293,8 +293,17 @@ class ServerConnection {
     }
 
     _onVisibilityChange() {
-        if (window.hiddenProperty) return;
+        if (document[window.hiddenProperty]) return;
         this._connect();
+    }
+
+    // Drop every connection and start over, unless a transfer is running. Returns true if it did.
+    restart() {
+        const detail = {keep: false};
+        Events.fire('restart-connections', detail);
+        if (detail.keep) return false;
+        this._reconnect();
+        return true;
     }
 
     _isConnected() {
@@ -676,6 +685,7 @@ class Peer {
     }
 
     _onFileTransferRequestResponded(message) {
+        Events.fire('files-transfer-responded', this._peerId);
         if (!message.accepted) {
             Events.fire('set-progress', {peerId: this._peerId, progress: 1, status: 'wait'});
             this._filesRequested = null;
@@ -1009,6 +1019,45 @@ class PeersManager {
         Events.on('ws-disconnected', _ => this._onWsDisconnected());
         Events.on('ws-relay', e => this._onWsRelay(e.detail));
         Events.on('ws-config', e => this._onWsConfig(e.detail));
+        Events.on('restart-connections', e => this._onRestartConnections(e.detail));
+        Events.on('files-transfer-responded', e => this._onFilesTransferResponded(e.detail));
+    }
+
+    _onRestartConnections(detail) {
+        const peerIds = Object.keys(this.peers);
+        if (peerIds.some(peerId => this.peers[peerId]._busy)) {
+            detail.keep = true;
+            return;
+        }
+        peerIds.forEach(peerId => Events.fire('peer-disconnected', peerId));
+    }
+
+    _isPeerReady(peerId) {
+        const peer = this.peers[peerId];
+        if (!peer) return false;
+        return peer.rtcSupported ? peer._isConnected() : true;
+    }
+
+    // Selected files are kept until the recipient answers, so they can be offered again if the connection drops
+    _offerHeldFiles() {
+        clearTimeout(this._heldFiles.timer);
+        this.peers[this._heldFiles.to]
+            .requestFileTransfer(this._heldFiles.files)
+            .catch(e => console.error(e));
+    }
+
+    _expireHeldFiles() {
+        clearTimeout(this._heldFiles.timer);
+        this._heldFiles.timer = setTimeout(() => {
+            this._heldFiles = null;
+            Events.fire('notify-user', Localization.getTranslation("notifications.files-reconnect-failed"));
+        }, 30000);
+    }
+
+    _onFilesTransferResponded(peerId) {
+        if (!this._heldFiles || this._heldFiles.to !== peerId) return;
+        clearTimeout(this._heldFiles.timer);
+        this._heldFiles = null;
     }
 
     _onWsConfig(wsConfig) {
@@ -1083,7 +1132,19 @@ class PeersManager {
 
     async _onFilesSelected(message) {
         let files = mime.addMissingMimeTypesToFiles([...message.files]);
-        await this.peers[message.to].requestFileTransfer(files);
+        if (this._heldFiles) clearTimeout(this._heldFiles.timer);
+        this._heldFiles = {files: files, to: message.to};
+
+        // The server drops devices that are silent for 5s. Browsers may pause this page or cut its network while the
+        // file picker covers it, and existing connections can then look open although they are dead.
+        if (message.pickerOpenFor > 3000) this._server.restart();
+
+        if (this._isPeerReady(message.to)) {
+            this._offerHeldFiles();
+            return;
+        }
+        this._expireHeldFiles();
+        Events.fire('notify-user', Localization.getTranslation("notifications.files-waiting-for-reconnect"));
     }
 
     _onSendText(message) {
@@ -1113,6 +1174,7 @@ class PeersManager {
 
     _onPeerConnected(peerId) {
         this._notifyPeerDisplayNameChanged(peerId);
+        if (this._heldFiles && this._heldFiles.to === peerId) this._offerHeldFiles();
     }
 
     _peerExists(peerId) {
@@ -1134,6 +1196,7 @@ class PeersManager {
     }
 
     _onPeerDisconnected(peerId) {
+        if (this._heldFiles && this._heldFiles.to === peerId) this._expireHeldFiles();
         const peer = this.peers[peerId];
         delete this.peers[peerId];
         if (!peer || !peer._conn) return;
