@@ -339,6 +339,22 @@ IPV6_LOCALIZE=4
 
 <br>
 
+### Search engine crawling
+
+```bash
+DISALLOW_ROBOTS=false
+```
+
+> Default: `true`
+>
+> By default, the `/robots.txt` of your instance asks web crawlers not to crawl it. \
+> Set this variable to `false` to allow crawling, e.g. if your instance should be found via search engines.
+>
+> This is only a request that well-behaved crawlers respect. It does not restrict access to your instance.
+
+
+<br>
+
 ### Websocket Fallback (for VPN)
 
 ```bash
