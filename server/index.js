@@ -57,6 +57,9 @@ conf.signalingServer = process.env.SIGNALING_SERVER && process.env.SIGNALING_SER
 
 conf.ipv6Localize = parseInt(process.env.IPV6_LOCALIZE) || false;
 
+// Crawlers are disallowed unless this is explicitly set to false
+conf.disallowRobots = process.env.DISALLOW_ROBOTS?.toLowerCase() !== "false";
+
 let rateLimit = false;
 if (process.argv.includes('--rate-limit') || process.env.RATE_LIMIT === "true") {
     rateLimit = 5;

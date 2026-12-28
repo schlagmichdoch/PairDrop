@@ -29,6 +29,10 @@ export default class PairDropServer {
             }
         }
 
+        app.get('/robots.txt', (req, res) => {
+            res.type('text/plain').send(`User-agent: *\nDisallow:${conf.disallowRobots ? ' /' : ''}\n`);
+        });
+
         const __filename = fileURLToPath(import.meta.url);
         const __dirname = dirname(__filename);
 
