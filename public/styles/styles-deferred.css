@@ -235,6 +235,14 @@ x-peer.ws-peer .highlight-wrapper {
     text-align: center;
 }
 
+.device-descriptor > .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .status,
 .device-name {
     opacity: 0.7;
