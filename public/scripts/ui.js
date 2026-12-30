@@ -1194,7 +1194,27 @@ class InputKeyContainer {
         this.$inputKeyContainer = inputKeyContainer;
         this.$inputKeyChars = inputKeyContainer.querySelectorAll('input');
 
-        this.$inputKeyChars.forEach(char => char.addEventListener('input', e => this._onCharsInput(e)));
+        this.$inputKeyChars.forEach(char => {
+            char.addEventListener('compositionstart', () => {
+                this._composition = {char};
+            });
+            char.addEventListener('compositionend', e => {
+                const composition = this._composition;
+                if (!composition || composition.char !== char) return;
+
+                // iOS can send the final input after compositionend. Keep focus
+                // on the original field until the IME has finished updating it.
+                requestAnimationFrame(() => {
+                    // A new composition can start on the same field before this frame.
+                    if (this._composition !== composition) return;
+                    this._composition = null;
+                    if (document.activeElement === char && e.data) this._onCharsInput(char);
+                });
+            });
+            char.addEventListener('input', e => {
+                if (!this._isComposing(e)) this._onCharsInput(char);
+            });
+        });
         this.$inputKeyChars.forEach(char => char.addEventListener('keydown', e => this._onCharsKeyDown(e)));
         this.$inputKeyChars.forEach(char => char.addEventListener('keyup', e => this._onCharsKeyUp(e)));
         this.$inputKeyChars.forEach(char => char.addEventListener('focus', e => e.target.select()));
@@ -1216,6 +1236,7 @@ class InputKeyContainer {
     }
 
     _clearChars() {
+        this._composition = null;
         this.$inputKeyChars.forEach(char => char.value = '');
     }
 
@@ -1224,21 +1245,26 @@ class InputKeyContainer {
         this._disableChars();
     }
 
-    _onCharsInput(e) {
-        if (!e.target.value.match(this.evalRgx)) {
-            e.target.value = '';
+    _isComposing(e) {
+        return e.isComposing || (this._composition && this._composition.char === e.target);
+    }
+
+    _onCharsInput(char) {
+        if (char.value.length !== 1 || !char.value.match(this.evalRgx)) {
+            char.value = '';
+            this._evaluateKeyChars();
             return;
         }
         this._evaluateKeyChars();
 
-        let nextSibling = e.target.nextElementSibling;
+        let nextSibling = char.nextElementSibling;
         if (nextSibling) {
-            e.preventDefault();
             nextSibling.focus();
         }
     }
 
     _onCharsKeyDown(e) {
+        if (this._isComposing(e)) return;
         let previousSibling = e.target.previousElementSibling;
         let nextSibling = e.target.nextElementSibling;
         if (e.key === "Backspace" && previousSibling && !e.target.value) {
@@ -1256,6 +1282,7 @@ class InputKeyContainer {
     }
 
     _onCharsKeyUp(e) {
+        if (this._isComposing(e)) return;
         // deactivate submit btn when e.g. using backspace to clear element
         if (!e.target.value) {
             this._evaluateKeyChars();
