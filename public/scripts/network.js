@@ -5,7 +5,7 @@ class ServerConnection {
         Events.on(window.visibilityChangeEvent, _ => this._onVisibilityChange());
 
         if (navigator.connection) {
-            navigator.connection.addEventListener('change', _ => this._reconnect());
+            navigator.connection.addEventListener('change', _ => this._connect());
         }
 
         Events.on('room-secrets', e => this.send({ type: 'room-secrets', roomSecrets: e.detail }));
