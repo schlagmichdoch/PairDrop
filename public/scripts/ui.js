@@ -2047,8 +2047,11 @@ class ReceiveTextDialog extends Dialog {
     }
 
     _onText(text, peerId) {
+        const displayName = $(peerId).ui._displayName();
+        const badgeClassName = $(peerId).ui._badgeClassName();
+
         window.blop.play();
-        this._receiveTextQueue.push({text: text, peerId: peerId});
+        this._receiveTextQueue.push({text: text, displayName: displayName, badgeClassName: badgeClassName});
         this._setDocumentTitleMessages();
         changeFavicon("images/favicon-96x96-notification.png");
 
@@ -2061,14 +2064,14 @@ class ReceiveTextDialog extends Dialog {
         this._setDocumentTitleMessages();
         changeFavicon("images/favicon-96x96-notification.png");
 
-        let {text, peerId} = this._receiveTextQueue.shift();
-        this._showReceiveTextDialog(text, peerId);
+        let {text, displayName, badgeClassName} = this._receiveTextQueue.shift();
+        this._showReceiveTextDialog(text, displayName, badgeClassName);
     }
 
-    _showReceiveTextDialog(text, peerId) {
-        this.$displayName.innerText = $(peerId).ui._displayName();
+    _showReceiveTextDialog(text, displayName, badgeClassName) {
+        this.$displayName.innerText = displayName;
         this.$displayName.classList.remove("badge-room-ip", "badge-room-secret", "badge-room-public-id");
-        this.$displayName.classList.add($(peerId).ui._badgeClassName());
+        this.$displayName.classList.add(badgeClassName);
 
         this.$text.innerText = text;
 
