@@ -9,9 +9,9 @@ export default class PairDropWsServer {
     constructor(server, conf) {
         this._conf = conf
 
-        this._rooms = {}; // { roomId: peers[] }
+        this._rooms = Object.create(null); // { roomId: peers[] }
 
-        this._roomSecrets = {}; // { pairKey: roomSecret }
+        this._roomSecrets = Object.create(null); // { pairKey: roomSecret }
         this._keepAliveTimers = {};
 
         this._wss = new WebSocketServer({ server });
@@ -256,7 +256,9 @@ export default class PairDropWsServer {
             return;
         }
 
-        if (!this._rooms[message.publicRoomId] && !message.createIfInvalid) {
+        const isValidId = /^[a-z]{5}$/i.test(message.publicRoomId);
+
+        if (!isValidId || (!this._rooms[message.publicRoomId] && !message.createIfInvalid)) {
             this._send(sender, { type: 'public-room-id-invalid', publicRoomId: message.publicRoomId });
             return;
         }
